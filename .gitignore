@@ -1,0 +1,26 @@
+# 备份文件
+*.bak
+*.bak_*
+*_bak
+
+# 旧版配置
+init.vim_bak
+
+# Neovim 自动生成的文件
+*.swp
+*.swo
+*~
+
+# lazy.nvim 插件目录（不应该提交）
+# lazy-lock.json 建议保留，用于版本锁定
+
+# 如果有本地覆盖配置
+local.lua
+lua/local/
+
+# spell 文件（拼写检查）
+spell/
+
+# 临时文件
+*.tmp
+*.temp
