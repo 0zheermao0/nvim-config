@@ -43,6 +43,8 @@ local plugins = {
   -- Treesitter
   {
     'nvim-treesitter/nvim-treesitter',
+    branch = 'main',
+    lazy = false,
     build = ':TSUpdate',
     config = function()
       require('plugin-config.treesitter')

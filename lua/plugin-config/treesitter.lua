@@ -1,41 +1,51 @@
-require'nvim-treesitter.configs'.setup {
-  -- A list of parser names, or "all" (the five listed parsers should always be installed)
-  ensure_installed = { "c", "lua", "vim", "vimdoc", "query" },
+local ts = require("nvim-treesitter")
+ts.setup({})
 
-  -- Install parsers synchronously (only applied to `ensure_installed`)
-  sync_install = false,
+local available = {}
+for _, lang in ipairs(ts.get_available()) do
+  available[lang] = true
+end
+local pending = {}
 
-  -- Automatically install missing parsers when entering buffer
-  -- Recommendation: set to false if you don't have `tree-sitter` CLI installed locally
-  auto_install = true,
+local function eligible(buf)
+  local name = vim.api.nvim_buf_get_name(buf)
+  local stat = name ~= "" and vim.uv.fs_stat(name) or nil
+  return vim.bo[buf].buftype == "" and (not stat or stat.size <= 100 * 1024)
+end
 
-  -- List of parsers to ignore installing (for "all")
-  ignore_install = { "javascript" },
+local function start(buf, lang)
+  local ok, loaded = pcall(vim.treesitter.language.add, lang)
+  if ok and loaded then
+    vim.treesitter.start(buf, lang)
+    return true
+  end
+  return false
+end
 
-  ---- If you need to change the installation directory of the parsers (see -> Advanced Setup)
-  -- parser_install_dir = "/some/path/to/store/parsers", -- Remember to run vim.opt.runtimepath:append("/some/path/to/store/parsers")!
-
-  highlight = {
-    enable = true,
-
-    -- NOTE: these are the names of the parsers and not the filetype. (for example if you want to
-    -- disable highlighting for the `tex` filetype, you need to include `latex` in this list as this is
-    -- the name of the parser)
-    -- list of language that will be disabled
-    disable = { "c", "rust" },
-    -- Or use a function for more flexibility, e.g. to disable slow treesitter highlight for large files
-    disable = function(lang, buf)
-        local max_filesize = 100 * 1024 -- 100 KB
-        local ok, stats = pcall(vim.loop.fs_stat, vim.api.nvim_buf_get_name(buf))
-        if ok and stats and stats.size > max_filesize then
-            return true
+vim.api.nvim_create_autocmd("FileType", {
+  group = vim.api.nvim_create_augroup("JoeyTreesitter", { clear = true }),
+  callback = function(ev)
+    local buf, ft = ev.buf, ev.match
+    if not eligible(buf) then return end
+    local lang = vim.treesitter.language.get_lang(ft)
+    if not lang or start(buf, lang) then return end
+    if not available[lang] or lang == "javascript" then return end
+    if pending[lang] then
+      pending[lang][buf] = ft
+      return
+    end
+    pending[lang] = { [buf] = ft }
+    ts.install({ lang }):await(function()
+      local buffers = pending[lang]
+      pending[lang] = nil
+      vim.schedule(function()
+        for target, filetype in pairs(buffers) do
+          if vim.api.nvim_buf_is_loaded(target)
+            and vim.bo[target].filetype == filetype and eligible(target) then
+            start(target, lang)
+          end
         end
-    end,
-
-    -- Setting this to true will run `:h syntax` and tree-sitter at the same time.
-    -- Set this to `true` if you depend on 'syntax' being enabled (like for indentation).
-    -- Using this option may slow down your editor, and you may see some duplicate highlights.
-    -- Instead of true it can also be a list of languages
-    additional_vim_regex_highlighting = false,
-  },
-}
+      end)
+    end)
+  end,
+})
